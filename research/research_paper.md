@@ -177,7 +177,9 @@ By contrast, Static-Only performs $N_{\text{pytest}} = 2$ and Single-Shot ($T = 
 ## IV. Experimental Setup
 
 ### A. Benchmark Suite Composition & Fault Profiles
-We construct $N = 6$ self-contained Python benchmark suites in `datasets/` spanning analytics, configuration loading, ETL pipelines, inventory operations, telemetry aggregation, and security utilities (208 total LOC across 6 source modules and 6 accompanying `pytest` suites, containing 19 injected defects across 7 AST rule classes). Table III inventories each benchmark.
+We construct $N = 6$ self-contained Python benchmark suites in `datasets/` spanning analytics, configuration loading, ETL pipelines, inventory operations, telemetry aggregation, and security utilities (208 total LOC across 6 source modules and 6 accompanying `pytest` suites, containing 21 hand-written tests and 19 injected defects across 7 AST rule classes). Each suite includes a `manifest.json` declaring its domain and expected defect rules, and `RepositoryIngestor` deterministically separates production modules (`source_files`) from `tests/test_*.py` suites (`test_files`). Table III inventories each benchmark.
+
+Each benchmark models realistic multi-fault interactions rather than isolated single-line bugs: `buggy_service` and `inventory_manager` combine unguarded division with shared mutable default containers (`[]`, `{}`) and off-by-one `range(len(x)+1)` indexing; `data_pipeline` integrates division by zero, nullable `.get()` dereferencing, bare `except:` suppression, and unreachable post-return code; `metrics_aggregator` combines multiple arithmetic boundary faults with dead code; and `config_loader` and `security_audit_app` test hardcoded credential literals, unsafe `eval()`, and `subprocess.run(..., shell=True)`. The 21 hand-written tests verify both happy-path outputs and strict boundary expectations (e.g., `pytest.raises(ValueError)` on zero/empty or `None` inputs and `is not` container identity across repeated invocations).
 
 ### Table III: Benchmark Dataset Inventory (`datasets/`)
 
@@ -192,23 +194,23 @@ We construct $N = 6$ self-contained Python benchmark suites in `datasets/` spann
 | **Total ($N = 6$)** | **6 Domains** | **208** | **21** | **19** | **7 Distinct AST Rules** |
 
 ### B. Baseline and Ablation Evaluation Protocol
-All systems execute on identical ingested snapshots via `scripts/run_experiments.py` under Python 3.13.3 on macOS (arm64). We compare three baseline configurations:
-1. **Static-Only Baseline**: `enable_rca=False, enable_test_gen=False, enable_repair=False`.
-2. **Single-Shot Repair Baseline**: `max_repair_iterations=1, enable_rca=False, enable_test_gen=False, enable_repair=True`.
-3. **ASQA Full Multi-Agent Framework**: `max_repair_iterations=6, quality_threshold=0.85, enable_rca=True, enable_test_gen=True, enable_repair=True`.
+All systems execute on fresh, unpersisted snapshots (`persist=False`) via `evaluate_system_on_datasets` inside `scripts/run_experiments.py` under Python 3.13.3 on macOS (arm64), with `TEST_TIMEOUT_SECONDS = 15` bounding every isolated `pytest` subprocess. We compare three baseline configurations:
+1. **Static-Only Baseline**: `enable_rca=False, enable_test_gen=False, enable_repair=False` (measures baseline AST defects and hand-written test pass rate with zero repairs).
+2. **Single-Shot Repair Baseline**: `max_repair_iterations=1, enable_rca=False, enable_test_gen=False, enable_repair=True` (permits at most one repair iteration on the highest-priority defect without RCA or generated boundary tests).
+3. **ASQA Full Multi-Agent Framework**: `max_repair_iterations=6, quality_threshold=0.85, enable_rca=True, enable_test_gen=True, enable_repair=True` (executes the complete closed-loop 6-agent pipeline).
 
-We additionally evaluate five ablation variants isolating `TestGenerationAgent`, `RootCauseAnalysisAgent`, multi-iteration execution (`max_repair_iterations=1`), and `SelfHealingRepairAgent`. We report initial/final $Q(S)$, absolute gain $\Delta Q = Q(S_{\text{final}}) - Q(S_{\text{init}})$, initial/final $\text{TPR}$, static defect resolution rate $(|\mathcal{D}_0| - |\mathcal{D}_K|)/|\mathcal{D}_0|$, and wall-clock runtime (ms).
+We additionally run five ablation variants isolating `TestGenerationAgent` (`enable_test_gen=False`), `RootCauseAnalysisAgent` (`enable_rca=False`), multi-iteration execution (`max_repair_iterations=1`), and `SelfHealingRepairAgent` (`enable_repair=False`). Per-dataset metrics—initial/final $Q(S)$, absolute gain $\Delta Q = Q(S_{\text{final}}) - Q(S_{\text{init}})$, initial/final $\text{TPR}$, static defect resolution rate $(|\mathcal{D}_0| - |\mathcal{D}_K|)/|\mathcal{D}_0|$, and wall-clock runtime (ms)—are aggregated via unweighted arithmetic means across all $N = 6$ suites.
 
 ### C. Threats to Validity
-- **Construct Validity**: The weights in Equation (4) ($0.30, 0.35, 0.20, 0.15, 0.08$) and decay parameters ($0.12, 0.025$) are fixed analytically rather than learned from human quality annotations. Furthermore, `AutomatedTestGenerator` evaluates unannotated functions with parameter-name heuristics, which can depress $\text{TPR}$ independently of underlying source correctness.
-- **Internal Validity**: `StaticCodeAnalyzer` and `SelfHealingRepairAgent` share rule schemas for the 8 auto-repaired defect types; thus, 100% static defect resolution reflects elimination of the modeled AST fault classes verified against both hand-written and generated `pytest` suites rather than arbitrary unseen semantic bugs.
-- **External Validity**: All $N = 6$ benchmark suites are compact Python modules (25–51 LOC each). Generalization to large multi-package repositories (e.g., BugsInPy [30]) and non-Python languages requires further empirical validation.
+- **Construct Validity**: The weights in Equation (4) ($0.30, 0.35, 0.20, 0.15, 0.08$) and decay parameters ($0.12, 0.025$) are specified analytically rather than calibrated against human quality annotations. Furthermore, `AutomatedTestGenerator` evaluates unannotated functions using parameter-name heuristics, which can depress $\text{TPR}$ independently of underlying source correctness.
+- **Internal Validity**: `StaticCodeAnalyzer` and `SelfHealingRepairAgent` share AST rule schemas for the 8 auto-repaired defect types; thus, 100% static defect resolution measures verified elimination of modeled AST patterns confirmed against both hand-written and generated `pytest` suites rather than arbitrary unseen semantic bugs [19], [20]. Deterministic execution also eliminates LLM sampling variance (`LLM_PROVIDER="heuristic"`).
+- **External Validity**: All $N = 6$ benchmark suites are compact single-module Python packages (25–51 LOC each). Generalization to large multi-package repositories (e.g., BugsInPy [30]) and non-Python languages requires further empirical validation.
 
 ### D. Reproducibility & Repository Artifacts
-Every experiment, unit test, and frozen output log is preserved in the public repository:
+Because ASQA's core AST analyzer, test generator, RCA engine, and patcher run deterministically offline without external API calls, every table and metric in this paper is bit-for-bit reproducible:
 - Experiment runners: `scripts/run_experiments.py`, `experiments/baselines/run_baselines.py`, `experiments/ablation/run_ablation.py`
 - Frozen JSON/Markdown artifacts: `experiments/results/baseline_comparison.json`, `experiments/results/ablation_study.json`, `experiments/results/summary.md`
-- Automated verification suites: `tests/test_analysis_and_metrics.py`, `tests/test_orchestrator_and_repair.py`, `tests/test_api.py` (10/10 backend tests passing) and `frontend/src/App.test.jsx` (2/2 frontend tests passing).
+- Persistence & CI verification: SQLite schema tables (`analyses`, `defects`, `metrics_snapshots`, `patches`, `agent_traces`, `experiments`) in `backend/database/db.py`, automated verification suites (`tests/` with 10/10 backend tests passing and `frontend/src/App.test.jsx` with 2/2 frontend tests passing), and GitHub Actions CI in `.github/workflows/ci.yml`.
 
 ---
 
