@@ -1,7 +1,8 @@
 # Closed-Loop Multi-Agent Software Quality Assurance: AST Defect Detection, Root Cause Analysis, Automated Testing, Self-Healing, and Mathematical Quality Evaluation
 
-**Lucky**  
-*Department of Computer Science and Engineering*  
+**Satish kant, Tarun Meena, Lucky, Monu Kumar**  
+*Netaji Subhas University of Technology, Computer Science and Engineering*  
+*satish.kant.ug23@nsut.ac.in, tarun.meena.ug23@nsut.ac.in, lucky.ug23@nsut.ac.in, monu.kumar.ug23@nsut.ac.in*  
 *Repository: [agentic-software-quality-assurance](https://github.com/lucky1405/agentic-software-quality-assurance)*
 
 ---
