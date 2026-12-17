@@ -109,4 +109,64 @@ describe("ASQA Dashboard App", () => {
     fireEvent.click(screen.getByRole("button", { name: /Quality Metrics/i }));
     expect(screen.getByText(/Iterative Quality Convergence/i)).toBeInTheDocument();
   });
+
+  it("renders Experiments & History tab with saved benchmark tables", async () => {
+    global.fetch = vi.fn((url) => {
+      if (url.endsWith("/health")) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ status: "ok", app_name: "ASQA", version: "1.0.0" }),
+        });
+      }
+      if (url.endsWith("/analyses")) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ items: [], total: 0 }),
+        });
+      }
+      if (url.endsWith("/experiments")) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              items: [],
+              saved_results: {
+                baseline_comparison: {
+                  systems: [
+                    {
+                      system: "ASQA Full Multi-Agent Framework",
+                      avg_initial_quality: 0.5336,
+                      avg_final_quality: 0.7862,
+                      avg_quality_gain: 0.2526,
+                      avg_final_test_pass_rate: 0.8001,
+                      defect_resolution_rate: 1.0,
+                    },
+                  ],
+                },
+                ablation_study: {
+                  variants: [
+                    {
+                      variant: "Full ASQA (6 Agents)",
+                      avg_final_quality: 0.7862,
+                      avg_quality_gain: 0.2526,
+                      avg_final_test_pass_rate: 0.8001,
+                      defect_resolution_rate: 1.0,
+                    },
+                  ],
+                },
+              },
+            }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /Experiments & History/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/ASQA Full Multi-Agent Framework/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText(/Full ASQA \(6 Agents\)/i)).toBeInTheDocument();
+  });
 });

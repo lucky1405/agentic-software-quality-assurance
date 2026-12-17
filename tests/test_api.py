@@ -62,3 +62,16 @@ def test_analyze_inline_rejects_missing_python_files(client: TestClient):
         json={"repo_name": "invalid", "files": {"notes.txt": "hello"}},
     )
     assert resp.status_code == 400
+
+
+def test_datasets_and_experiments_endpoints(client: TestClient):
+    ds_resp = client.get("/api/v1/datasets")
+    assert ds_resp.status_code == 200
+    datasets = ds_resp.json()["datasets"]
+    assert len(datasets) >= 6
+
+    exp_resp = client.get("/api/v1/experiments")
+    assert exp_resp.status_code == 200
+    saved = exp_resp.json()["saved_results"]
+    assert "baseline_comparison" in saved
+    assert "ablation_study" in saved
