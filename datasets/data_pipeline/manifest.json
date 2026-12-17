@@ -1,0 +1,5 @@
+{
+  "name": "data_pipeline",
+  "domain": "etl",
+  "expected_defect_rules": ["ASQA-B001", "ASQA-B003", "ASQA-B004", "ASQA-B005"]
+}

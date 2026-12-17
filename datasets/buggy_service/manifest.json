@@ -1,0 +1,5 @@
+{
+  "name": "buggy_service",
+  "domain": "analytics",
+  "expected_defect_rules": ["ASQA-B001", "ASQA-B002", "ASQA-B006"]
+}

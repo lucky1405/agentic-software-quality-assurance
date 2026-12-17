@@ -1,0 +1,5 @@
+{
+  "name": "metrics_aggregator",
+  "domain": "telemetry",
+  "expected_defect_rules": ["ASQA-B001", "ASQA-B004"]
+}

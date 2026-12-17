@@ -1,0 +1,5 @@
+{
+  "name": "config_loader",
+  "domain": "configuration",
+  "expected_defect_rules": ["ASQA-S001", "ASQA-S002", "ASQA-B005"]
+}

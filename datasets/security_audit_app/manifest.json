@@ -1,0 +1,5 @@
+{
+  "name": "security_audit_app",
+  "domain": "security",
+  "expected_defect_rules": ["ASQA-S002", "ASQA-S001"]
+}
