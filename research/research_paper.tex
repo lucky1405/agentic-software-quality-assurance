@@ -1,0 +1,185 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{algorithm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\begin{document}
+
+\title{Closed-Loop Multi-Agent Software Quality Assurance: AST Defect Detection, Root Cause Analysis, Automated Testing, Self-Healing, and Mathematical Quality Evaluation}
+
+\author{\IEEEauthorblockN{Lucky}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\url{https://github.com/lucky1405/agentic-software-quality-assurance}}}
+
+\maketitle
+
+\begin{abstract}
+Software defects, security vulnerabilities, and structural maintainability degradation impose persistent reliability costs across software repositories. Static analyzers identify syntactic anomalies without runtime verification, whereas single-shot automated program repair (APR) pipelines often stop after resolving a single fault or risk patch overfitting against incomplete test suites. We study ASQA (Agentic Software Quality Assurance), a bounded, closed-loop six-agent controller that integrates repository ingestion, 14-rule Abstract Syntax Tree (AST) defect detection, call-graph and traceback-corroborated Root Cause Analysis (RCA), boundary-aware automated pytest synthesis, AST-verified surgical patching, and a mathematical composite quality gate $Q(S) \in [0, 1]$. We evaluate ASQA against a Static-Only baseline and a Single-Shot Repair baseline across $N = 6$ curated Python benchmark suites (208 total LOC), alongside a five-variant ablation study and an exact cost model of isolated subprocess test evaluations. On the frozen benchmark runs, ASQA resolved 100.0\% of statically detected defects across all six datasets (vs.\ 0.0\% for Static-Only and 31.9\% for Single-Shot Repair), raised average composite quality $Q(S)$ from 0.5336 to 0.7862 ($\Delta Q = +0.2526$, compared to $+0.0494$ for Single-Shot), and improved average test pass rate (TPR) from 42.8\% to 80.0\% (vs.\ 48.6\% and 66.7\%). In ablation analysis, restricting the loop to a single iteration reduced defect resolution to 31.9\% and $\Delta Q$ to $+0.0389$, whereas disabling automated smoke-test synthesis raised observed TPR from 80.0\% to 100.0\% ($Q = 0.8562$) because heuristic smoke inputs triggered type-mismatch failures on unannotated functions. ASQA incurs $4.22\times$ the runtime of static-only analysis (2051.1\,ms vs.\ 486.1\,ms per repository) due to repeated isolated pytest validation passes. The study is limited to a small $N = 6$ Python benchmark set and deterministic AST repair rules.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Software Quality Assurance, Multi-Agent Systems, Automated Program Repair, Abstract Syntax Tree Analysis, Root Cause Analysis, Automated Test Generation, Software Quality Metrics.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Modern software repositories accumulate reliability faults, security vulnerabilities, and structural complexity faster than manual code review can intercept them \cite{mccabe1976complexity, halstead1977elements}. Standard static analysis tools flag isolated lines via pattern matching or AST rules, yet cannot verify whether a proposed fix resolves runtime failures or introduces regressions elsewhere in a module. Conversely, search-based and learning-based Automated Program Repair (APR) systems \cite{legoues2012genprog} focus on passing an existing test suite, often terminating after a single patch or producing edits that degrade code maintainability.
+
+Accordingly, we do not claim a new LLM reasoning paradigm or universal program synthesis. Instead, we formulate software quality assurance as a bounded iterative state-transition controller integrating deterministic AST defect analysis, reverse call-graph RCA, boundary/isolation test synthesis, surgical patch generation, and a composite mathematical quality functional $Q(S)$ evaluated under identical dataset and isolated subprocess conditions:
+\begin{enumerate}
+    \item \textbf{Closed-Loop Six-Agent Controller}: Couples repository ingestion, 14-rule AST static analysis, boundary-aware pytest synthesis, call-graph/traceback RCA, and iterative self-healing repair under isolated subprocess validation.
+    \item \textbf{Mathematical Quality Gate and Cost Model}: Formalizes a bounded composite quality index $Q(S) \in [0, 1]$ combining Maintainability Index, Cyclomatic Complexity, Halstead Volume, Fan-out Coupling, Weighted Defect Density, and Test Pass Rate, together with exact evaluation cost equations.
+    \item \textbf{Controlled Baseline and Ablation Evaluation}: Compares Static-Only, Single-Shot Repair, and Full ASQA across $N = 6$ multi-fault Python suites, diagnosing both the necessity of iterative repair and heuristic smoke-test failure modes.
+\end{enumerate}
+
+\section{Related Work}
+\subsection{Software Quality Metrics and Static Analysis}
+McCabe's Cyclomatic Complexity \cite{mccabe1976complexity} and Halstead's software science measures \cite{halstead1977elements} quantify branching and lexical complexity, while Oman and Hagemeister's Maintainability Index (MI) \cite{oman1992metrics} aggregates volume, complexity, and SLOC into a unified maintainability indicator. Standalone metric calculators lack automated runtime verification and patching.
+
+\subsection{Automated Test Generation and Fault Localization}
+Automated test generators \cite{fraser2011evosuite} expose boundary errors without manual test authoring, while fault localization \cite{wong2016survey} maps failing executions back to suspicious locations. ASQA synthesizes targeted boundary and state-isolation pytest cases from AST signatures and correlates failures with reverse call graphs.
+
+\subsection{Automated Program Repair and Multi-Agent Systems}
+Classic APR methods such as GenProg \cite{legoues2012genprog} search for patches satisfying a test suite, whereas recent multi-agent software frameworks \cite{hong2023metagpt, xia2024agentless} orchestrate specialized coding roles. ASQA runs deterministically without external training or paid APIs and enforces a mathematical quality acceptance gate $\Delta Q$ alongside regression-free testing.
+
+\begin{table*}[t]
+\centering
+\caption{Positioning of ASQA Relative to Prior Quality Assurance and Repair Methods.}
+\label{tab:positioning}
+\begin{tabular}{@{}llllll@{}}
+\toprule
+Method & Defect Scope & Test Synthesis & Root Cause Modeling & Repair Loop & Quality Gate \\
+\midrule
+Static Linters & Static rules only & None & Rule message & None & Alert threshold \\
+GenProg \cite{legoues2012genprog} & Test-exposed bugs & None & Spectrum-based & Iterative search & Test pass only \\
+Single-Shot Repair & Single top defect & None & None & $T = 1$ pass & Ad-hoc \\
+LLM Multi-Agent \cite{hong2023metagpt, xia2024agentless} & Prompt-driven & Optional LLM & Free-text reasoning & Prompt loop & LLM-as-judge \\
+\textbf{ASQA (Ours)} & \textbf{14 AST rules} & \textbf{AST boundary/isolation} & \textbf{Call graph + traceback} & \textbf{Bounded ($t \le T$)} & \textbf{TPR + $Q(S)$} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Method}
+\subsection{Problem Formulation}
+Given a Python repository snapshot $S_0 = (F_{\text{src}}, F_{\text{test}})$, ASQA runs for up to $T$ iterations ($T = 6$ in experiments). At iteration $t$, the controller maintains working state $S_t$, extracts static defects $\mathcal{D}(S_t)$, builds Root Cause Analysis records $\mathcal{C}(S_t)$, evaluates $\mathcal{T} = F_{\text{test}} \cup F_{\text{gen}}$ in an isolated subprocess workspace, and computes composite quality $Q(S_t) \in [0, 1]$.
+
+\subsection{Mathematical Quality Model}
+For module $f_i \in S$, we compute McCabe Cyclomatic Complexity $CC$, Halstead Volume $V_H = (N_1 + N_2)\log_2(n_1 + n_2)$, normalized Maintainability Index
+\begin{equation}
+MI(f_i) = \text{clip}_{[0, 100]}\!\left(\frac{171 - 5.2\ln(\max(1, V_H)) - 0.23\,CC - 16.2\ln(\max(1, \text{SLOC}))}{171} \times 100\right),
+\end{equation}
+severity-weighted Defect Density per KSLOC ($w_{\text{crit}}=4.0, w_{\text{high}}=2.5, w_{\text{med}}=1.5, w_{\text{low}}=0.5$)
+\begin{equation}
+DD(S) = \frac{1000}{\max(1, \sum_i \text{SLOC}(f_i))} \sum_{d \in \mathcal{D}(S)} w(d.\text{severity}),
+\end{equation}
+and efferent fan-out coupling $K(f_i) = \min(1, (|I(f_i)| + 0.5|E(f_i)|)/15)$. These combine into the bounded composite quality functional $Q(S) \in [0, 1]$:
+\begin{equation}
+Q(S) = \text{clip}_{[0,1]}\!\Big(0.30\,\tilde{M}(S) + 0.35\,\text{TPR}(S) + 0.20\,\tilde{C}(S) + 0.15\,(1 - \tilde{D}(S)) - 0.08\,\bar{K}(S)\Big),
+\end{equation}
+where $\tilde{M} = \overline{MI}/100$, $\tilde{C} = \exp(-0.12\max(0, \overline{CC}-1))$, and $\tilde{D} = 1 - \exp(-0.025\,DD)$.
+
+\subsection{Self-Healing Loop and Cost Model}
+Algorithm~\ref{alg:asqa} formalizes the closed-loop controller. A candidate patch $p$ yielding $S'$ is accepted iff syntax is valid, $\text{TPR}(S') + 10^{-6} \ge \text{TPR}(S_t)$, and either $Q(S') - Q(S_t) \ge -10^{-4}$ or $|\mathcal{D}(S')| < |\mathcal{D}(S_t)|$.
+
+\begin{algorithm}[t]
+\caption{ASQA Closed-Loop Self-Healing Controller}
+\label{alg:asqa}
+\begin{algorithmic}[1]
+\REQUIRE Repository $S_0$, max iterations $T$, threshold $\tau$
+\STATE $\mathcal{D}_0 \leftarrow \text{StaticAnalyze}(S_0)$; $\mathcal{T} \leftarrow F_{\text{test}} \cup \text{GenerateTests}(S_0, \mathcal{D}_0)$
+\STATE $\text{TPR}_0 \leftarrow \text{RunIsolatedPytest}(S_0, \mathcal{T})$; $\mathcal{C}_0 \leftarrow \text{RCA}(S_0, \mathcal{D}_0, \text{TPR}_0)$
+\STATE $Q_0 \leftarrow \text{ComputeQuality}(S_0, \mathcal{D}_0, \text{TPR}_0)$; $\text{Attempted} \leftarrow \emptyset$
+\FOR{$t = 0$ \TO $T - 1$}
+    \IF{$Q_t \ge \tau$ \AND $\mathcal{D}_t = \emptyset$} \STATE \textbf{break} \ENDIF
+    \STATE $\text{accepted} \leftarrow \text{False}$
+    \FOR{each $d \in \text{Prioritize}(\mathcal{D}_t)$ with $\text{key}(d) \notin \text{Attempted}$}
+        \STATE $\text{Attempted} \leftarrow \text{Attempted} \cup \{\text{key}(d)\}$
+        \STATE $p \leftarrow \text{GeneratePatch}(S_t, d, \mathcal{C}_0[d])$
+        \IF{$p \ne \text{None}$ \AND $\text{SyntaxValid}(p)$}
+            \STATE $S' \leftarrow \text{Apply}(S_t, p)$; evaluate $\text{TPR}', \mathcal{D}', Q'$
+            \IF{$\text{TPR}' \ge \text{TPR}_t - 10^{-6}$ \AND ($Q' \ge Q_t - 10^{-4}$ \OR $|\mathcal{D}'| < |\mathcal{D}_t|$)}
+                \STATE Commit $(S_{t+1}, \mathcal{D}_{t+1}, \text{TPR}_{t+1}, Q_{t+1})$; $\text{accepted} \leftarrow \text{True}$; \textbf{break}
+            \ENDIF
+        \ENDIF
+    \ENDFOR
+    \IF{\NOT $\text{accepted}$} \STATE \textbf{break} \ENDIF
+\ENDFOR
+\end{algorithmic}
+\end{algorithm}
+
+Let $A$ be accepted patches and $R$ rejected candidates; isolated subprocess `pytest` and AST evaluations obey:
+\begin{equation}
+N_{\text{pytest}} = N_{\text{AST}} = 2 + 2A + R.
+\end{equation}
+
+\section{Experimental Setup}
+We evaluate on $N = 6$ Python benchmark suites in \texttt{datasets/} (\texttt{buggy\_service}, \texttt{config\_loader}, \texttt{data\_pipeline}, \texttt{inventory\_manager}, \texttt{metrics\_aggregator}, \texttt{security\_audit\_app}; 208 total LOC, 19 injected defects). Static-Only, Single-Shot ($T=1$), Full ASQA ($T=6, \tau=0.85$), and five ablations are executed via \texttt{scripts/run\_experiments.py}, archiving frozen outputs in \texttt{experiments/results/}.
+
+\textbf{Threats to Validity.} (1) \textit{Construct}: analytical $Q(S)$ weights and heuristic unannotated test inputs can influence measured TPR independently of source defects. (2) \textit{Internal}: AST repair rules share schemas with the static detector. (3) \textit{External}: small $N=6$ Python sample size limits generalization.
+
+\section{Results}
+Table~\ref{tab:baselines} summarizes the baseline comparison, Table~\ref{tab:per_dataset} shows per-dataset outcomes, and Table~\ref{tab:ablation} reports the five-variant ablation study.
+
+\begin{table*}[t]
+\centering
+\caption{Baseline Comparison Across $N = 6$ Benchmark Suites.}
+\label{tab:baselines}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+System & Avg Init $Q$ & Avg Final $Q$ & Avg $\Delta Q$ & Init TPR & Final TPR & Fix Rate & Avg Runtime (ms) \\
+\midrule
+Static-Only Baseline & 0.5538 & 0.5538 & +0.0000 & 48.6\% & 48.6\% & 0.0\% & 486.1 \\
+Single-Shot Repair & 0.5538 & 0.6032 & +0.0494 & 48.6\% & 66.7\% & 31.9\% & 891.8 \\
+\textbf{ASQA Full Framework} & \textbf{0.5336} & \textbf{0.7862} & \textbf{+0.2526} & \textbf{42.8\%} & \textbf{80.0\%} & \textbf{100.0\%} & \textbf{2051.1} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[t]
+\centering
+\caption{Per-Dataset Breakdown for Full ASQA.}
+\label{tab:per_dataset}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Dataset & Init $\to$ Final $Q$ & $\Delta Q$ & Final TPR & Fix Rate \\
+\midrule
+\texttt{buggy\_service} & $0.4924 \to 0.8476$ & +0.3552 & 100.0\% & 100.0\% \\
+\texttt{config\_loader} & $0.5691 \to 0.7395$ & +0.1704 & 66.7\% & 100.0\% \\
+\texttt{data\_pipeline} & $0.5895 \to 0.8136$ & +0.2241 & 90.9\% & 100.0\% \\
+\texttt{inventory\_manager} & $0.4627 \to 0.8038$ & +0.3411 & 87.5\% & 100.0\% \\
+\texttt{metrics\_aggregator} & $0.4867 \to 0.7830$ & +0.2963 & 75.0\% & 100.0\% \\
+\texttt{security\_audit\_app} & $0.6011 \to 0.7299$ & +0.1288 & 60.0\% & 100.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Ablation Study Across $N = 6$ Benchmark Suites.}
+\label{tab:ablation}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Configuration & Final $Q$ & $\Delta Q$ & TPR & Fix Rate \\
+\midrule
+Full ASQA (6 Agents) & 0.7862 & +0.2526 & 80.0\% & 100.0\% \\
+w/o Test Generation & 0.8562 & +0.3023 & 100.0\% & 100.0\% \\
+w/o Root Cause Analysis & 0.7862 & +0.2526 & 80.0\% & 100.0\% \\
+w/o Iterative Loop ($T=1$) & 0.5725 & +0.0389 & 57.9\% & 31.9\% \\
+w/o Self-Healing Repair & 0.5336 & +0.0000 & 42.8\% & 0.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Full ASQA achieved 100.0\% defect resolution across all 6 datasets and a $5.1\times$ higher $\Delta Q$ than Single-Shot ($+0.2526$ vs.\ $+0.0494$). Ablation shows that iterative validation is indispensable ($+0.2526$ vs.\ $+0.0389$ at $T=1$), while disabling heuristic smoke-test generation raises measured TPR to 100.0\% by avoiding synthetic type-mismatch failures on unannotated parameters (e.g., passing \texttt{"sample"} to \texttt{ast.literal\_eval} in \texttt{config\_loader} or \texttt{2} to \texttt{payload.get} in \texttt{data\_pipeline}).
+
+\section{Limitations and Future Work}
+Limitations include heuristic smoke-test type mismatches on unannotated functions, lack of automated extract-function refactoring for complexity rules (\texttt{ASQA-C001}/\texttt{C002}), small Python-only benchmark sample size ($N=6$), analytical $Q(S)$ weights, and $4.22\times$ subprocess validation overhead. Future work will incorporate AST usage-driven type inference for test generation, complexity refactoring transforms, parallel batch validation, larger real-world bug benchmarks, and optional LLM-backed patch synthesis behind the same $Q(S)$ gate.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
