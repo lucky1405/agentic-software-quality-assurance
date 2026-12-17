@@ -65,7 +65,15 @@ class AutomatedTestGenerator:
 
             # 1. Smoke / happy-path test with safe inferred arguments
             if len(args) <= 4:
-                sample_args = [self._sample_arg_for(a) for a in args]
+                defaults_offset = len(args) - len(func.args.defaults)
+                sample_args = []
+                for idx, a in enumerate(args):
+                    default_node = (
+                        func.args.defaults[idx - defaults_offset]
+                        if idx >= defaults_offset
+                        else None
+                    )
+                    sample_args.append(self._sample_arg_for(a, default_node))
                 call_expr = f"target_mod.{func.name}({', '.join(sample_args)})"
                 lines.extend(
                     [
@@ -124,14 +132,30 @@ class AutomatedTestGenerator:
         return "\n".join(lines) if generated_any else ""
 
     @staticmethod
-    def _sample_arg_for(arg: ast.arg) -> str:
+    def _sample_arg_for(arg: ast.arg, default_node: ast.expr | None = None) -> str:
+        if isinstance(default_node, ast.List):
+            return "[1, 2]"
+        if isinstance(default_node, ast.Dict):
+            return "{}"
+        if isinstance(default_node, ast.Set):
+            return "set()"
+        if isinstance(default_node, ast.Constant):
+            if isinstance(default_node.value, str):
+                return repr(default_node.value or "sample")
+            if isinstance(default_node.value, bool):
+                return repr(default_node.value)
+            if isinstance(default_node.value, (int, float)):
+                return repr(default_node.value if default_node.value != 0 else 2)
+
         name = arg.arg.lower()
         ann = ast.unparse(arg.annotation).lower() if arg.annotation else ""
-        if "list" in ann or any(tok in name for tok in ("items", "nums", "values", "arr", "scores")):
+        if "list" in ann or any(
+            tok in name for tok in ("items", "nums", "values", "arr", "scores", "bucket", "seq", "lst", "records")
+        ):
             return "[1, 2, 3]"
-        if "dict" in ann or any(tok in name for tok in ("cfg", "config", "data", "mapping")):
+        if "dict" in ann or any(tok in name for tok in ("cfg", "config", "data", "mapping", "cache", "meta")):
             return "{}"
-        if "str" in ann or any(tok in name for tok in ("name", "text", "msg", "query", "path")):
+        if "str" in ann or any(tok in name for tok in ("name", "text", "msg", "query", "path", "key")):
             return '"sample"'
         if "bool" in ann or name.startswith(("is_", "has_", "flag")):
             return "True"
