@@ -68,13 +68,32 @@ Let a Python repository snapshot be $S_0 = (F_{\text{src}}, F_{\text{test}})$, w
 Given maximum repair budget $T \ge 0$ (`MAX_REPAIR_ITERATIONS`) and target quality threshold $\tau \in [0, 1]$ (`QUALITY_THRESHOLD`), the controller generates a sequence of repository states $S_0 \to S_1 \to \dots \to S_K$ ($K \le T$). At each step $t$, ASQA evaluates static defects $\mathcal{D}(S_t)$, root cause records $\mathcal{C}(S_t)$, isolated test pass rate $\text{TPR}(S_t)$ over combined tests $\mathcal{T} = F_{\text{test}} \cup F_{\text{gen}}$, and composite quality $Q(S_t) \in [0, 1]$, returning final repaired files $S_K$, validated patch records $\mathcal{P}$, agent execution traces, and optimization convergence trajectory $\{Q(S_0), \dots, Q(S_K)\}$.
 
 ### B. Closed-Loop Six-Agent Architecture Overview
-`MultiAgentOrchestrator` (`backend/agents/orchestrator.py`) coordinates six specialized agents:
-1. **RepositoryIngestionAgent**: Normalizes source and test partitions and records baseline line counts.
+
+Figure 1 (mirroring the system architecture in `README.md`) illustrates the end-to-end closed-loop workflow coordinated by `MultiAgentOrchestrator` (`backend/agents/orchestrator.py`):
+
+```mermaid
+flowchart LR
+    A[Repository Ingestion<br/>Inline / Local / Git] --> B[Static Analysis Agent<br/>14 AST Rules]
+    B --> C[Test Generation Agent<br/>Smoke, Boundary & Isolation]
+    C --> D[Isolated Pytest Runner]
+    B --> E[Root Cause Analysis Agent<br/>Call Graph + Traceback Correlation]
+    D --> E
+    E --> F[Self-Healing Repair Agent<br/>AST Surgical Patching]
+    F --> G[Patch Validator<br/>Isolated Pytest + Q Gate]
+    G -->|Accepted: ΔTPR ≥ 0 & ΔQ ≥ 0| H{Q ≥ τ or No Defects?}
+    G -->|Rejected| F
+    H -->|Continue Loop| F
+    H -->|Converged| I[Quality Optimization Agent & SQLite Persistence]
+    I --> J[FastAPI REST API & React Dashboard]
+```
+
+Specifically, the six specialized agents execute as follows:
+1. **RepositoryIngestionAgent**: Normalizes inline, local, or Git inputs into source and test partitions and records baseline line counts.
 2. **StaticAnalysisAgent**: Parses each module AST and extracts structured defects $\mathcal{D}(S_0)$ across 14 deterministic rules.
-3. **TestGenerationAgent**: Synthesizes smoke, division-boundary, and mutable-default isolation `pytest` suites $F_{\text{gen}}$ and executes $\mathcal{T} = F_{\text{test}} \cup F_{\text{gen}}$ inside an isolated temporary workspace (`IsolatedPytestRunner`).
+3. **TestGenerationAgent & IsolatedPytestRunner**: Synthesizes smoke, division-boundary, and mutable-default isolation `pytest` suites $F_{\text{gen}}$ and executes $\mathcal{T} = F_{\text{test}} \cup F_{\text{gen}}$ inside an isolated temporary workspace.
 4. **RootCauseAnalysisAgent**: Constructs per-file reverse call graphs and correlates static defect locations with failing test tracebacks to assign causal chains and confidence scores.
-5. **SelfHealingRepairAgent & PatchValidator**: Iteratively prioritizes unresolved defects (`critical > high > medium > low`), synthesizes AST-verified unified diffs, and validates each candidate patch in isolation before committing state $S_{t+1}$.
-6. **QualityOptimizationAgent**: Evaluates convergence of $Q(S_t)$ toward $\tau$, computes dimension-wise metric deltas, and emits refactoring recommendations for non-auto-repaired structural rules.
+5. **SelfHealingRepairAgent & PatchValidator**: Iteratively prioritizes unresolved defects (`critical > high > medium > low`), synthesizes AST-verified unified diffs, and validates each candidate patch in isolation before committing state $S_{t+1}$ or rejecting back to the repair loop until $\{Q \ge \tau \text{ or No Defects}\}$.
+6. **QualityOptimizationAgent & FastAPI/React Persistence**: Evaluates convergence of $Q(S_t)$ toward $\tau$, persists artifacts to SQLite, and serves interactive inspection views via FastAPI and React.
 
 ### C. Fourteen-Rule AST Static Analysis & Defect Taxonomy
 `StaticCodeAnalyzer` (`backend/analysis/static_analyzer.py`) traverses Python ASTs with scope-aware state tracking (`_current_func`, `_guarded_nonzero_vars`, `_guarded_nonnull_vars`, `_nullable_vars`, and `_nesting_depth`). Importantly, the analyzer recognizes early-termination guards (`if divisor == 0: raise ...`, `if x is None: return ...`) and conditional scopes (`if x != 0:`, `if x is not None:`) to suppress false positives on already-guarded expressions. Table II summarizes all 14 rule classes and their corresponding repair actions in `SelfHealingRepairAgent` (`backend/repair/patcher.py`).
